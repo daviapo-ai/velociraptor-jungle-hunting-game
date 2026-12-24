@@ -91,6 +91,7 @@ export class Creature{
       if(A.type=='claw'){const wu=smooth(0,.3,q)*(1-smooth(.3,.45,q)),st=smooth(.3,.45,q)*(1-smooth(.6,1,q));bP=-.28*wu+.12*st;arms=st*1.2-wu*.5;nY=(A.side||1)*(.5*wu-.6*st);nP=.2*st;jaw=Math.max(jaw,.7*(wu+st))}
       if(A.type=='roar'){const e=smooth(0,.18,q)*(1-smooth(.8,1,q));nP=lerp(0,-.05,e);hP=-.22*e;jaw=Math.max(jaw,e*(1.05+Math.sin(t*40)*.05));nY=Math.sin(q*9)*.22*e;bP=-.1*e+Math.sin(t*47)*.006*e;arms=.4*e}
       if(A.type=='hit'){const e=Math.sin(q*Math.PI);nY=.5*e*(A.side||1);nP=-.2*e;jaw=Math.max(jaw,.8*e);hd=-.05*l*e}
+      if(A.type=='toss'){const dip=smooth(0,.3,q)*(1-smooth(.3,.5,q)),up=smooth(.32,.52,q)*(1-smooth(.66,1,q));nP=.5*dip-.55*up;hP=.25*dip-.75*up;bP=.12*dip-.3*up;arms=.5*up;jaw=Math.max(jaw,q<.44?.45:1.1*(1-smooth(.7,1,q)))}
       if(A.type=='tail'){this.tailWhip=Math.sin(smooth(0,1,q)*TAU)*1.1}}
     else this.tailWhip=0;
     const cr=this.crouch,ea=this.eat,air=this.air,br=Math.sin(t*1.9);

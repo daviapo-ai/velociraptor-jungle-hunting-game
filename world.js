@@ -2,7 +2,9 @@
 import * as T from './vendor/three.module.min.js';
 import{clamp,lerp,smooth,TAU}from'./creature.js';
 export const SUN=new T.Vector3(.56,.62,.55).normalize();
-export const uni={time:{value:0},player:{value:new T.Vector3()},wind:{value:1}};
+// things standing between the camera and the raptor dissolve, so the camera never has to jump closer
+const CUT='{vec2 cq=(gl_FragCoord.xy/uCut.yz-.5)*vec2(uCut.y/uCut.z,1.);float cz=length(vViewPosition);if(cz<uCut.x-.7){float ck=max(smoothstep(.16,.42,length(cq)),0.)*smoothstep(.5,1.6,cz);if(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>=ck)discard;}}';
+export const uni={cut:{value:new T.Vector3(0,1,1)},time:{value:0},player:{value:new T.Vector3()},wind:{value:1}};
 let sd=1337;export const rnd=()=>{sd=(sd+0x6D2B79F5)|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const hash=(x,y)=>{let h=Math.imul(x,374761393)^Math.imul(y,668265263);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
 export const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);return lerp(lerp(hash(i,j),hash(i+1,j),u),lerp(hash(i,j+1),hash(i+1,j+1),u),v)};
@@ -72,14 +74,15 @@ const barkT=()=>tile(1024,(c,S,w)=>{c.fillStyle='#544534';c.fillRect(0,0,S,S);fo
 
 /* ---- materials ---- */
 const LUMB=`float lumH(vec3 c){return dot(c,vec3(.4,.45,.15));}vec3 bumpN(vec3 n,float h,float k,vec3 vp){vec3 dx=dFdx(vp),dy=dFdy(vp),r1=cross(dy,n),r2=cross(n,dx);float d=dot(dx,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(abs(d)*n-k*g);}`;
-function triMat(tex,scale,bump,moss2){const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.92});m.onBeforeCompile=s=>{s.uniforms.tA={value:tex};s.uniforms.tM={value:moss2};
+function triMat(tex,scale,bump,moss2){const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.92});m.onBeforeCompile=s=>{s.uniforms.uCut=uni.cut;s.uniforms.tA={value:tex};s.uniforms.tM={value:moss2};
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW,vWN;').replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
   {vec4 q=vec4(transformed,1.);vec3 nn=objectNormal;
   #ifdef USE_INSTANCING
   q=instanceMatrix*q;nn=mat3(instanceMatrix)*nn;
   #endif
   vW=(modelMatrix*q).xyz;vWN=mat3(modelMatrix)*nn;}`);
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW,vWN;uniform sampler2D tA,tM;float gHt;'+LUMB).replace('#include <color_fragment>',`#include <color_fragment>
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW,vWN;uniform vec3 uCut;uniform sampler2D tA,tM;float gHt;'+LUMB).replace('#include <color_fragment>',CUT+`
+#include <color_fragment>
   {vec3 n=normalize(vWN),w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;vec3 p=vW*vec3(${scale[0]},${scale[1]},${scale[0]});vec3 a=texture2D(tA,p.zy).rgb*w.x+texture2D(tA,p.xz).rgb*w.y+texture2D(tA,p.xy).rgb*w.z;
   vec3 mo=texture2D(tM,vW.xz*.45+vW.y*.2).rgb;float k=smoothstep(.15,.75,n.y+(lumH(a)-.12)*1.6)*${moss2.userData.k||'.85'};a=mix(a,mo*1.1,k);gHt=lumH(sqrt(a));diffuseColor.rgb*=a*1.35;}`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>\nnormal=bumpN(normal,gHt,${bump},-vViewPosition);`)};return m}
 function foliageMat(tex,grass,cam){const m=new T.MeshStandardMaterial({map:tex,alphaTest:.42,side:T.DoubleSide,vertexColors:true,roughness:.78,envMapIntensity:.4});
@@ -97,11 +100,11 @@ function foliageMat(tex,grass,cam){const m=new T.MeshStandardMaterial({map:tex,a
    transformed+=o;
    #endif
   }`;
-  const patch=(s,depth)=>{s.uniforms.uT=uni.time;s.uniforms.uP=uni.player;if(grass){s.uniforms.tMap=grass;s.uniforms.uC=cam;s.uniforms.uR=grassR}
+  const patch=(s,depth)=>{s.uniforms.uCut=uni.cut;s.uniforms.uT=uni.time;s.uniforms.uP=uni.player;if(grass){s.uniforms.tMap=grass;s.uniforms.uC=cam;s.uniforms.uR=grassR}
    let h='#include <common>\nattribute float aW;uniform float uT;uniform vec3 uP;';if(grass)h+='attribute vec4 aO;uniform sampler2D tMap;uniform vec3 uC;uniform float uR;varying float vGr;';
    s.vertexShader=s.vertexShader.replace('#include <common>',h).replace('#include <begin_vertex>',(grass?`vec2 b=mod(aO.xy*uR*2.-uC.xz,uR*2.)-uR+uC.xz;vec4 md=texture2D(tMap,b/${SIZE.toFixed(1)}+.5);float fd=smoothstep(uR,uR*.72,length(b-uC.xz)),sc=(.4+aO.z*aO.z*1.0)*fd*smoothstep(1.,3.4,length(b-uC.xz))*smoothstep(.12+aO.w*.5,.5+aO.w*.5,md.b+.18);float ca=cos(aO.z*40.),sa=sin(aO.z*40.);vec3 transformed=vec3(ca*position.x+sa*position.z,position.y,ca*position.z-sa*position.x)*sc+vec3(b.x,md.r-.04,b.y);vGr=aO.w;`:'#include <begin_vertex>')+'\n'+wind)};
-  m.onBeforeCompile=s=>{patch(s);s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+(grass?'varying float vGr;':'')).replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = .*;/,'float faceDirection = 1.0;').replace(/normal \*= faceDirection;/,''))
-   .replace('#include <map_fragment>','#include <map_fragment>\n{float nd=length(vViewPosition);if(nd<2.2&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(.7,2.2,nd))discard;}\n'+(grass?'diffuseColor.rgb*=mix(vec3(.5,.62,.5),vec3(1.05,.86,.5),vGr);':''))
+  m.onBeforeCompile=s=>{patch(s);s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+'uniform vec3 uCut;'+(grass?'varying float vGr;':'')).replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = .*;/,'float faceDirection = 1.0;').replace(/normal \*= faceDirection;/,''))
+   .replace('#include <map_fragment>','#include <map_fragment>\n'+(grass?'':CUT)+'\n{float nd=length(vViewPosition);if(nd<2.2&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(.7,2.2,nd))discard;}\n'+(grass?'diffuseColor.rgb*=mix(vec3(.5,.62,.5),vec3(1.05,.86,.5),vGr);':''))
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
    #if NUM_DIR_LIGHTS>0
    {vec3 L=directionalLights[0].direction,Vv=normalize(vViewPosition);float th=pow(saturate(dot(-Vv,normalize(L+normal*.35))),3.)*1.5+.28*saturate(-dot(normal,L)+.4);
@@ -205,7 +208,7 @@ export async function buildWorld(R,Q,progress){
   const bg=new T.InstancedBufferGeometry();{const q=new T.PlaneGeometry(1,1,1,1);bg.index=q.index;bg.setAttribute('position',q.attributes.position);const n=Q.ao?64:34,a=new Float32Array(n*4);for(let i=0;i<a.length;i++)a[i]=rnd();bg.setAttribute('aO',new T.InstancedBufferAttribute(a,4));bg.instanceCount=n}
   const beams=new T.Mesh(bg,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{uT:uni.time,uC:camU0,tMap:{value:mapT}},vertexShader:`attribute vec4 aO;uniform float uT;uniform vec3 uC;uniform sampler2D tMap;varying vec2 q;varying float a;void main(){float S=64.;vec2 b=mod(aO.xy*S-uC.xz,S)-S*.5+uC.xz;vec3 L=vec3(${SUN.toArray().join()});vec4 md=texture2D(tMap,b/${SIZE.toFixed(1)}+.5);vec3 o=vec3(b.x,md.r-.3,b.y);float len=15.+aO.z*9.;vec3 v=normalize(o+L*4.-uC),sd=normalize(cross(L,v));float w=(.5+aO.w*2.1);vec3 p=o+L*(position.y+.5)*len+sd*position.x*w;q=vec2(position.x*2.,position.y+.5);float d=length(p-uC);a=smoothstep(2.,8.,d)*smoothstep(S*.5,S*.3,length(b-uC.xz))*(.55+.45*sin(uT*(.15+aO.z*.25)+aO.x*40.))*(.3+1.5*pow(max(dot(v,L),0.),1.5));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,fragmentShader:'varying vec2 q;varying float a;void main(){float e=1.-q.x*q.x;gl_FragColor=vec4(vec3(1.,.8,.48)*e*e*smoothstep(0.,.12,q.y)*smoothstep(1.,.35,q.y)*a*.17,1.);}'}));beams.frustumCulled=false;beams.renderOrder=5;scene.add(beams);
   // props
-  const pb=new GB(),plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide}),canvasC=[.23,.24,.13],wood=[.15,.115,.075],steel=[.16,.17,.16];
+  const pb=new GB(),plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide});plain.onBeforeCompile=s=>{s.uniforms.uCut=uni.cut;s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uCut;').replace('#include <color_fragment>',CUT+'\n#include <color_fragment>')};const canvasC=[.23,.24,.13],wood=[.15,.115,.075],steel=[.16,.17,.16];
   const[cx,cz]=SPOT.camp,cy=2;const Y=(x,z)=>height(cx+x,cz+z);
   const tent=(x,z,ry,L=5)=>{const m=new T.Matrix4().makeRotationY(ry).setPosition(cx+x,Y(x,z)-.05,cz+z);const s=new T.BufferGeometry(),P=[],w=1.9,h=2.3,n=10;const push=(a,b,c)=>P.push(...a,...b,...c),n10=n*2*5*6;for(let i=0;i<n;i++)for(const sg of[-1,1])for(let j=0;j<5;j++){const f=(u,v)=>{const X=(u/n-.5)*L,t=v/5,sag=Math.sin(t*Math.PI)*.17+Math.sin(u*2.2)*.03;return[sg*w*(1-t)-sg*sag*.5,h*t-sag,X]};const a=f(i,j),b=f(i+1,j),c=f(i+1,j+1),d=f(i,j+1);sg>0?(push(a,c,b),push(a,d,c)):(push(a,b,c),push(a,c,d))}push([-w,0,-L/2],[0,h,-L/2],[w,0,-L/2]);push([-w,0,L/2],[-.5,0,L/2],[0,h,L/2]);push([w,0,L/2],[0,h,L/2],[.7,0,L/2]);s.setAttribute('position',new T.Float32BufferAttribute(P,3));s.computeVertexNormals();{const p=s.attributes.position,n=s.attributes.normal;for(let i=0;i<n10;i++){const a=Math.abs(p.getX(i)),t=p.getY(i)/h,sg=n.getX(i)>0?1:-1;n.setXYZ(i,sg*(.77+.12*Math.cos(t*Math.PI)),.6-.25*Math.cos(t*Math.PI),.06*Math.sin(p.getZ(i)*2.2))}}s.applyMatrix4(m);pb.add(s,(X,y,Z)=>{const k=.8+.12*noise(X*1.1,Z*1.1)-.25*smooth(cy+.7,cy,y);return canvasC.map(v=>v*k*.85)});for(const o of[-1.4,0,1.4])addOb(cx+x+Math.sin(ry)*o,cz+z+Math.cos(ry)*o,1.5)};
   tent(-10,8,.6);tent(-3,13,.15);tent(9,10,-.7,6);tent(12,-3,-1.4);
