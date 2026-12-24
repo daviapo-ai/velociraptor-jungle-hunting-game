@@ -14,11 +14,13 @@ function scaleTexture(){
     h[y*N+x]=smooth(0,.42,b-a)*(.72+.28*id)}
   const D=new Uint8Array(N*N*4);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const g=(a,b)=>h[((b+N)%N)*N+(a+N)%N],i=(y*N+x)*4;D[i]=127+clamp((g(x+1,y)-g(x-1,y))*.9,-1,1)*127;D[i+1]=127+clamp((g(x,y+1)-g(x,y-1))*.9,-1,1)*127;D[i+2]=h[y*N+x]*255;D[i+3]=255}
   const t=new T.DataTexture(D,N,N);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=4;t.needsUpdate=true;return t}
+// shared by every hide: rim light strength, and the camera fade used for bodies that block the view
+export const share={rim:{value:1},cut:{value:new T.Vector3(0,1,1)}};
 let scaleTex;
 function skin(o){
   scaleTex??=scaleTexture();
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
-  m.userData.u={tS:{value:scaleTex},uF:{value:o.freq},uB:{value:o.bump},uHit:{value:0},uBlood:{value:0},uMuz:{value:new T.Vector4(...o.muz)},uScent:{value:new T.Vector4(0,0,0,0)},uWet:{value:0}};
+  m.userData.u={tS:{value:scaleTex},uF:{value:o.freq},uB:{value:o.bump},uHit:{value:0},uBlood:{value:0},uMuz:{value:new T.Vector4(...o.muz)},uScent:{value:new T.Vector4(0,0,0,0)},uRim:share.rim,uCut:share.cut,uFade:{value:1},uWet:{value:0},uWound:{value:0},uPalK:{value:0},uP0:{value:new T.Color()},uP1:{value:new T.Color()},uP2:{value:new T.Color()}};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,m.userData.u);
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aMat;varying float vMat;varying vec3 vR,vRN;varying mat3 vTN;')
      .replace('#include <skinnormal_vertex>',`#include <skinnormal_vertex>
@@ -28,22 +30,25 @@ function skin(o){
       #else
       vTN=mat3(modelViewMatrix);
       #endif`);
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tS;uniform float uF,uB,uHit,uBlood,uWet;uniform vec4 uMuz,uScent;varying float vMat;varying vec3 vR,vRN;varying mat3 vTN;float gH;vec3 gG;')
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tS;uniform float uF,uB,uHit,uBlood,uWet,uWound,uPalK,uRim,uFade;uniform vec3 uCut,uP0,uP1,uP2;uniform vec4 uMuz,uScent;varying float vMat;varying vec3 vR,vRN;varying mat3 vTN;float gH;vec3 gG;')
      .replace('#include <color_fragment>',`#include <color_fragment>
+      if(uFade>0.){vec2 cq=(gl_FragCoord.xy/uCut.yz-.5)*vec2(uCut.y/uCut.z,1.);float cz=length(vViewPosition);if(cz<uCut.x-.9){float ck=smoothstep(.16,.42,length(cq))*smoothstep(.5,1.6,cz);if(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>=ck)discard;}}
       {vec3 w=pow(abs(normalize(vRN)),vec3(4.));w/=w.x+w.y+w.z;vec3 p=vR*uF;
       vec3 a=texture2D(tS,p.zy).xyz,b=texture2D(tS,p.xz).xyz,c=texture2D(tS,p.xy).xyz;vec3 a2=texture2D(tS,p.zy*.23).xyz;
       gH=a.z*w.x+b.z*w.y+c.z*w.z;a.xy=a.xy*2.-1.;b.xy=b.xy*2.-1.;c.xy=c.xy*2.-1.;
       gG=vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z;
       float sk=1.-smoothstep(.4,.6,vMat);gG*=sk;gH=mix(1.,gH,sk);
-      diffuseColor.rgb*=mix(1.-uB*.5,1.12,gH)*mix(.86,1.1,a2.z);
+      if(uPalK>0.){float lm=pow(dot(diffuseColor.rgb,vec3(.35,.5,.15)),.45);vec3 pc=mix(mix(uP0,uP1,smoothstep(.12,.42,lm)),uP2,smoothstep(.45,.78,lm))*(.55+lm);float wr=smoothstep(.0,.05,diffuseColor.r-diffuseColor.g*1.9);diffuseColor.rgb=mix(diffuseColor.rgb,pc,uPalK*sk*(1.-wr*.8));}
+      diffuseColor.rgb*=mix(1.-uB*.62,1.18,gH)*mix(.8,1.14,a2.z);
+      {float wf=uF*.48;float bl=sin(vR.z*5.1*wf+1.)*sin(vR.y*6.3*wf+vR.x*4.*wf);float sl=smoothstep(.86,.98,sin(dot(vR,vec3(4.,23.,10.))*wf+a2.z*1.1));vWd=sl*smoothstep(.0,.2,uWound*1.25-.15-bl*.5-.45)*sk;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.008,.005),vWd*.9);}
       float mz=1.-smoothstep(uMuz.w*.45,uMuz.w,distance(vR,uMuz.xyz)+(a2.z-.5)*uMuz.w*.6);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.004,.003),mz*uBlood*.7);vWetK=mz*uBlood;}`)
-     .replace('varying float vMat;','varying float vMat;float vWetK=0.;')
-     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.9,.22,vMat)-.16*gH*uB;roughnessFactor=mix(roughnessFactor,.25,max(vWetK*.8,uWet*.7));')
+     .replace('varying float vMat;','varying float vMat;float vWetK=0.,vWd=0.;')
+     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.9,.22,vMat)-.16*gH*uB;roughnessFactor=mix(roughnessFactor,.25,max(max(vWetK,vWd)*.8,uWet*.75));')
      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal-vTN*gG*uB*.55);')
      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       totalEmissiveRadiance+=vec3(.9,.08,.03)*uHit;
-      {float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),1.6);totalEmissiveRadiance+=uScent.rgb*uScent.w*(.25+fr*1.8);}`)};
+      {float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),1.6);totalEmissiveRadiance+=diffuseColor.rgb*pow(fr,2.2)*vec3(.5,.62,.6)*.55*uRim;totalEmissiveRadiance+=uScent.rgb*uScent.w*(.25+fr*1.8);}`)};
   return m}
 
 const geoCache={};
@@ -57,15 +62,15 @@ function geo(name){if(geoCache[name])return geoCache[name];const M=MODELS[name],
 const ang=(y,z)=>{const a=Math.atan2(z,y);return a<0?a+TAU:a};
 export class Creature{
   constructor(name){
-    const M=MODELS[name];this.name=name;this.kind=name=='trike'?'quad':(name=='merc'||name=='poacher')?'human':'theropod';
+    const M=MODELS[name];this.name=name;this.kind=name=='trike'?'quad':name=='croc'?'croc':name=='ptera'?'ptera':(name=='merc'||name=='poacher')?'human':'theropod';
     const by={};this.rest={};const list=M.bones.map(([n,p,x,y,z])=>{const b=new T.Bone();b.name=n;by[n]=b;this.rest[n]=[x,y,z];const q=p<0?[0,0,0]:M.bones[p].slice(2);b.position.set(x-q[0],y-q[1],z-q[2]);b.userData.o=b.position.clone();if(p>=0)by[M.bones[p][0]].add(b);return b});
-    this.b=by;const rk=this.rest,head=rk.head;const big={rex:2.9,trike:2.2,dilo:1.35,galli:1.25}[name]||1;
-    this.mat=skin(this.kind=='human'?{freq:9,bump:.35,muz:[0,1.3,.2,.4]}:{freq:{rex:.62,trike:.75,dilo:1.5,galli:1.7}[name]||2.1,bump:.95,muz:[0,head[1]-.06*big,head[2]+.45*big,.42*big]});
+    this.b=by;const rk=this.rest,head=rk.head;const big={rex:2.9,trike:2.2,dilo:1.35,galli:1.25,croc:1.6,ptera:.8}[name]||1;
+    this.mat=skin(this.kind=='human'?{freq:9,bump:.35,muz:[0,1.3,.2,.4]}:{freq:{rex:.62,trike:.75,dilo:1.5,galli:1.7,croc:1.1,ptera:3.2}[name]||2.1,bump:.95,muz:[0,head[1]-.06*big,head[2]+.45*big,.42*big]});
     this.mesh=new T.SkinnedMesh(geo(name),this.mat);this.mesh.add(list[0]);this.root=new T.Group();this.root.add(this.mesh);this.root.updateMatrixWorld(true);this.mesh.bind(new T.Skeleton(list));this.mesh.castShadow=this.mesh.receiveShadow=true;
     this.lo=new T.SkinnedMesh(geo(name+'_lo'),this.mat);this.lo.bind(this.mesh.skeleton,this.mesh.bindMatrix);this.lo.castShadow=this.lo.receiveShadow=true;this.lo.visible=false;this.root.add(this.lo);this.holder=this.mesh;
     this.side=1;this.tailWhip=0;this.phase=Math.random();this.t=Math.random()*50;this.s={speed:0,turn:0,crouch:0,jaw:0,lookY:0,lookP:0,air:0,eat:0,aim:0};this.act=null;this.dead=0;this.tail=0;this.crouch=0;this.eat=0;this.step=0;this.lag=0;this.breath=0;
     this.u=this.mat.userData.u;
-    this.hipY=this.kind=='human'?.92:this.kind=='quad'?1.5:rk.femurL[1];
+    this.hipY=this.kind=='human'?.92:this.kind=='croc'?.6:this.kind=='ptera'?.3:this.kind=='quad'?1.5:rk.femurL[1];
   }
   lod(far){this.lo.visible=far;this.mesh.material=this.mat;this.mesh.layers.set(far?1:0);if(far){this.lo.position.copy(this.mesh.position);this.lo.rotation.copy(this.mesh.rotation)}}
   play(type,dur){this.act={type,t:0,dur}}
@@ -128,6 +133,14 @@ export class Creature{
     for(const[pre,up,lo,ft,off,fw]of[['b','bt','bs','bf',0,1],['f','ft','fs','ff',.25+.2*run,-1]])for(const[Q,o2]of[['L',0],['R',.5]]){const p=(ph+off+o2)%1,an=R[ft=='ff'&&pre=='f'?'ff'+Q:'bf'+Q],o=R[up+Q];let z,y=0,mp=0;const sw=S*duty*amp*.8;if(p<duty){const u=p/duty;z=lerp(.5,-.5,u)*sw;mp=u*u*.3*amp}else{const v=(p-duty)/(1-duty);z=lerp(-.5,.5,v*v*(3-2*v))*sw;y=Math.sin(v*Math.PI)*.28*amp;mp=Math.sin(v*Math.PI)*.8*amp}
       const base=R.pelvis,oy=o[1]-base[1],oz=o[2]-base[2],hy=py+oy-oz*Math.sin(pP)*(pre=='b'?1:.2),hz=base[2]+oz;const[f,tb]=this.leg(up+Q,lo+Q,(pre=='b'?'bf':'ff')+Q,hy,hz,an[1]+y-D*.7,an[2]+z,fw);const par=pre=='b'?pP:0;this.r(up+Q,f-par);this.r(lo+Q,tb-f);this.r((pre=='b'?'bf':'ff')+Q,mp-tb)}
   }
+  croc(dt,s){const sp=s.speed,amp=this.dead?0:smooth(.05,2,sp),D=this.dead?1-Math.pow(1-this.dead,2.5):0;this.phase=(this.phase+dt*(.25+sp*.22))%1;this.step=0;const w=this.phase*TAU,t=this.t;let hP=0,jw=s.jaw*.6,A=this.act;if(A){const q=A.t;if(A.type=='bite'){hP=-.45*smooth(0,.3,q)*(1-smooth(.34,.46,q));jw=Math.max(jw,smooth(0,.28,q)*(1-smooth(.4,.48,q)))}if(A.type=='roar')jw=Math.sin(q*Math.PI);if(A.type=='hit')hP=-.2*Math.sin(q*Math.PI)}
+    const pv=this.b.pelvis;pv.position.set(0,this.rest.pelvis[1]+Math.sin(t*1.4)*.012,this.rest.pelvis[2]);pv.rotation.set(-hP*.18,Math.sin(w)*.1*amp,0);this.r('chest',-hP*.1,-Math.sin(w+.5)*.16*amp+this.lag*.15);this.r('neck',hP*.5,-Math.sin(w+.9)*.08*amp+this.lag*.15+s.lookY*.2);this.r('head',hP*.7,s.lookY*.25);this.r('jaw',-.155+jw*.75+D*.3);
+    for(let i=1;i<=5;i++)this.r('tail'+i,0,Math.sin(w-i*.85)*(.1+.2*amp)*(1-D)-this.lag*.1);
+    ['L','R'].forEach((Q,i)=>{const g=i?-1:1;for(const[u,l,o]of[['bu','bl',0],['fu','fl',.5]]){const a=w+(i?Math.PI:0)+o*TAU,sw=Math.sin(a)*.45*amp*(s.swim?.3:1);this.r(u+Q,0,g*(-sw+(s.swim?(u=='bu'?.9:.9):0)),g*Math.max(0,Math.cos(a))*.35*amp*(s.swim?0:1));this.r(l+Q,0,0,0)}});
+    if(D){this.mesh.rotation.z=this.side*2.7*D;this.mesh.position.y=.95*D}else this.mesh.rotation.z=(s.roll||0)}
+  ptera(dt,s){const D=this.dead?1:0,fl=s.flap??.6;this.phase=(this.phase+dt*(.55+fl*1.5))%1;this.step=0;const w=this.phase*TAU,t=this.t;let jw=s.jaw;const A=this.act;if(A&&(A.type=='bite'||A.type=='roar'))jw=Math.sin(A.t*Math.PI);this.b.pelvis.position.set(0,Math.sin(w+1.4)*-.09*fl,this.rest.pelvis[2]);this.b.pelvis.rotation.set(0,0,0);
+    this.r('chest',.04*Math.sin(w));this.r('neck1',.1+s.lookP*.5-(D?-.6:0),s.lookY*.4);this.r('head',-.06+s.lookP*.5,s.lookY*.5);this.r('jaw',-.05+jw*.5);
+    for(const[Q,g]of[['L',1],['R',-1]]){const f=D?.25+.2*Math.sin(t*19+g):Math.sin(w)*.6*fl+.12,tk=s.tuck||0;this.r('w1'+Q,0,g*(tk*.55+D*.5),g*f);this.r('w2'+Q,0,g*(-tk*.5+D*.6),g*(D?.5:Math.sin(w-.7)*.38*fl-.05));this.r('w3'+Q,0,g*(tk*1.0+D*.9),g*(D?-.6:Math.sin(w-1.25)*.36*fl-.06))}}
   human(dt,s){const R=this.rest,sp=s.speed,run=smooth(1.8,4.5,sp),D=this.dead?1-Math.pow(1-this.dead,2.2):0,amp=D?0:Math.max(smooth(.05,1,sp),Math.abs(s.turn)*.25),S=lerp(1.35,2.5,run),duty=lerp(.6,.38,run),old=this.phase;if(!D)this.phase=(this.phase+dt*Math.max(sp/S,Math.abs(s.turn)*.5)*(s.back?-1:1)+1)%1;this.step=amp>.3&&Math.floor(old*2)!=Math.floor(this.phase*2)?1:0;const ph=this.phase,t=this.t,br=Math.sin(t*2);
     let rec=0,hit=0;const A=this.act;if(A){if(A.type=='shoot')rec=1-A.t;if(A.type=='hit')hit=Math.sin(A.t*Math.PI)}
     const cr=this.crouch,py=R.pelvis[1]-.03*amp-.05*run-.05-cr*.28+Math.cos(ph*2*TAU)*.025*amp,lean=.05+.2*run+cr*.12-hit*.3,pv=this.b.pelvis;pv.position.set(0,py,-cr*.05);pv.rotation.set(lean*.35,Math.sin(ph*TAU)*.13*amp,0);

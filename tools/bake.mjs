@@ -207,8 +207,42 @@ function human(o){const s=new Sculpt();
   return pack(s,s.mesh(.0135*LOD,(p,n,near)=>{let b=hex(pal[near.col]);if(/shirt|pants|hat/.test(near.col)&&o.camo){const q=noise(p[0]*13+5,p[1]*11,p[2]*13),r=noise(p[0]*17,p[1]*15+9,p[2]*17+4);if(q>.58)b=mix3(b,hex(o.camo[0]),.85);if(r>.62)b=mix3(b,hex(o.camo[1]),.85)}const f=.85+.3*noise(p[0]*45,p[1]*45,p[2]*45);return[...b.map(v=>v*f),near.col=='skin'?.35:near.col=='boot'?.45:.12]},(i,p)=>i==1&&p>1.5?.62:1))}
 const merc=()=>human({helmet:1,skin:0xb98663,shirt:0x5a5c42,pants:0x55573e,vest:0x33362a,hat:0x474a34,camo:[0x2c3220,0x7a6d4a]});
 const poacher=()=>human({sleeve:1,wood:1,skin:0xa8714c,shirt:0x8c7648,pants:0x5a4a34,vest:0x54402a,hat:0x7a6236,roll:0x7a3a26});
+
+/* ---------- river crocodile ---------- */
+function croc(){const s=new Sculpt(),hy=.46,hz=1.75,op=.16;
+  s.bone('pelvis',null,[0,.55,-.6]);s.bone('chest','pelvis',[0,.55,.5]);s.bone('neck','chest',[0,.55,1.2]);s.bone('head','neck',[0,.56,1.6]);s.bone('jaw','head',[0,hy,hz]);
+  const tz=[-1.15,-1.85,-2.55,-3.3,-4.05,-4.9],tr=[.36,.29,.22,.16,.1,.03];for(let i=0;i<5;i++)s.bone('tail'+(i+1),i?'tail'+i:'pelvis',[0,.5-.03*i,tz[i]]);
+  for(const[S,g]of[['L',1],['R',-1]]){s.bone('bu'+S,'pelvis',[g*.36,.46,-.75]);s.bone('bl'+S,'bu'+S,[g*.78,.4,-.62]);s.bone('fu'+S,'chest',[g*.36,.44,.85]);s.bone('fl'+S,'fu'+S,[g*.72,.36,.75])}
+  s.cone('pelvis',[0,.52,-1.1],[0,.55,.1],.36,.44,{sx:1.25,k:.1});s.cone('chest',[0,.55,.1],[0,.53,1.1],.44,.33,{sx:1.22,k:.1});s.cone('neck',[0,.53,1.1],[0,.56,1.7],.32,.23,{sx:1.2,k:.1});
+  for(let i=0;i<5;i++)s.cone('tail'+(i+1),[0,.5-.03*i,tz[i]],[0,.47-.03*i,tz[i+1]],tr[i],tr[i+1],{sx:i<2?1:.72,k:.05});
+  s.cone('head',[0,.62,1.65],[0,.57,2.12],.2,.16,{sx:1.25,k:.06});s.cone('head',[0,.545,2.1],[0,.525,2.95],.115,.075,{sx:1.5,k:.06});s.ball('head',[0,.55,2.98],.1,{sx:1.35,k:.04});
+  s.cone('jaw',[0,.38,1.7],[0,.33,2.2],.13,.085,{sx:1.5,k:.05});s.cone('jaw',[0,.33,2.2],[0,.215,2.98],.08,.055,{sx:1.7,k:.03});
+  const yu=z=>hy+.018*Math.sin(z*11),yl=z=>hy-(z-hz)*Math.tan(op)+.012*Math.sin(z*11),mouth=(x,y,z)=>Math.max(y-yu(z),yl(z)-y,hz+.02-z);s.cuts.push(mouth);
+  for(const g of[1,-1]){s.ball('head',[g*.15,.8,1.93],.075,{k:.05});s.sphere('head',[g*.19,.81,1.95],.045,a=>Math.abs(a[2])<.18?[.01,.01,.01]:[.75,.6,.12],{a:18,b:12});s.ball('head',[g*.05,.64,3.02],.035,{k:.03});const S=g>0?'L':'R';
+    s.cone('bu'+S,[g*.3,.46,-.75],[g*.78,.38,-.62],.2,.12,{k:.08});s.cone('bl'+S,[g*.78,.38,-.62],[g*.86,.08,-.78],.11,.075,{k:.04});s.cone('fu'+S,[g*.3,.44,.85],[g*.72,.34,.76],.16,.1,{k:.08});s.cone('fl'+S,[g*.72,.34,.76],[g*.8,.08,.92],.095,.065,{k:.04});
+    for(let i=-1;i<=1;i++){for(const[b,x,z]of[['bl',.86,-.78],['fl',.8,.92]]){const e=[g*(x+i*.09),.045,z+.24-Math.abs(i)*.03];s.cone(b+S,[g*x,.07,z],e,.055,.035,{k:.015});s.horn(b+S,e,[i*.2*g,-.1,1],[0,-.5,0],.1,.03,[.12,.1,.07])}}
+    for(let i=0;i<17;i++){const z=1.95+i*.063;for(const up of[1,0]){const p=s.march([g*.6,up?yu(z)+.02:yl(z)-.02,z+up*.03],[-g,0,0],.8);if(p)s.horn(up?'head':'jaw',add(p,[-g*.012,up?.01:-.01,0]),[g*.15,up?-1:1,0],[0,0,0],.075+.05*hash(i,up,1),.018,[.75,.7,.55],{seg:5,rings:2,mat:.9})}}}
+  for(let i=0;i<26;i++){const z=1.05-i*.225,b=z>0?'chest':z>-1.15?'pelvis':'tail'+(1+tz.findIndex((v,j)=>z<=v&&z>tz[j+1]));for(const x of z>-2.5?[-.3,-.11,.11,.3]:[-.06,.06]){const p=s.march([x*(z<-1.5?.7:1),1.4,z],[0,-1,0],1.5);if(p)s.horn(b,add(p,[0,-.02,0]),[x*.5,1,-.35],[0,0,-.4],z<-1.2?.15:.1,.055,[.17,.17,.1],{seg:5,rings:2,flat:.45,mat:.35})}}
+  s.disp=(x,y,z)=>(noise(x*19,y*19,z*15)-.5)*.022;
+  return pack(s,s.mesh(.034*LOD,(p,n,near)=>{if(Math.abs(mouth(...p))<.012&&p[2]>hz)return[.55,.3,.24,.7];const up=clamp(.5+n[1]*.55+(p[1]-.5)*.5);let b=mix3(hex(0xb8ab78),hex(0x5d6038),ss(.2,.5,up));b=mix3(b,hex(0x363a22),ss(.5,.9,up));b=mix3(b,hex(0x1c1f13),.7*ss(.1,.5,Math.sin(p[2]*5.5+noise(p[0]*4,p[1]*4,p[2]*4)*3))*ss(.35,.6,up));const f=.75+.5*noise(p[0]*16,p[1]*16,p[2]*16);return[...b.map(v=>v*f),.32]},(i,p)=>i==2&&p>1.6?.62:1))}
+
+/* ---------- pteranodon ---------- */
+function ptera(){const s=new Sculpt();s.bone('pelvis',null,[0,0,-.2]);s.bone('chest','pelvis',[0,.02,.12]);s.bone('neck1','chest',[0,.07,.42]);s.bone('head','neck1',[0,.26,.82]);s.bone('jaw','head',[0,.2,.92]);
+  for(const[S,g]of[['L',1],['R',-1]]){s.bone('w1'+S,'chest',[g*.14,.08,.2]);s.bone('w2'+S,'w1'+S,[g*.85,.1,.36]);s.bone('w3'+S,'w2'+S,[g*1.6,.08,.56])}
+  s.cone('pelvis',[0,-.01,-.42],[0,0,-.02],.09,.17,{k:.06});s.cone('chest',[0,0,-.02],[0,.04,.34],.18,.15,{k:.06});s.cone('neck1',[0,.05,.34],[0,.25,.8],.1,.065,{k:.06});s.cone('pelvis',[0,0,-.4],[0,.02,-.68],.05,.015,{k:.03});
+  s.cone('head',[0,.27,.8],[0,.25,1.08],.095,.065,{sx:.8,k:.05});s.cone('head',[0,.255,1.05],[0,.17,1.95],.055,.014,{sx:.65,k:.03,col:'beak'});s.cone('head',[0,.32,.84],[0,.62,.2],.075,.02,{sx:.34,k:.04,col:'crest'});s.cone('jaw',[0,.185,.92],[0,.085,1.8],.034,.012,{sx:.75,k:.006,col:'beak'});
+  const lead=x=>x<.85?mix(.2,.36,x/.85):x<1.6?mix(.36,.56,(x-.85)/.75):mix(.56,-.3,Math.pow((x-1.6)/1.85,1.15)),trail=x=>mix(-.56,-.32,x/3.45)+.2*Math.sin(clamp(x/3.45)*Math.PI);
+  const od=s.d1.bind(s);s.d1=(q,x,y,z)=>q.fr?q.fr(x,y,z):od(q,x,y,z);
+  for(const[S,g]of[['L',1],['R',-1]]){s.cone('w1'+S,[g*.1,.07,.2],[g*.85,.1,.36],.068,.05,{k:.03});s.cone('w2'+S,[g*.85,.1,.36],[g*1.6,.08,.56],.048,.04,{k:.02});s.cone('w3'+S,[g*1.6,.08,.56],[g*2.5,.06,.2],.036,.028,{k:.015});s.cone('w3'+S,[g*2.5,.06,.2],[g*3.45,.03,-.32],.028,.013,{k:.015});
+    for(let i=-1;i<=1;i++)s.horn('w2'+S,[g*1.6,.06,.58],[g*.2+i*.4,-.4,1],[0,-.9,0],.14,.018,[.15,.12,.1]);
+    [['w1',0,.85],['w2',.85,1.6],['w3',1.6,3.45]].forEach(([b,x0,x1])=>s.prims.push({bone:s.bi[b+S],col:'web',k:.02,ra:.36,rb:.36,sx:1,l2:1,a:[g*x0,.06,-.3],ba:[g*(x1-x0),0,.5],fr:(X,y,z)=>{const x=X*g,c=clamp(x,x0,x1);return Math.max(x0-x,x-x1,z-lead(c),trail(c)-z,Math.abs(y-.07-.03*Math.sin(c*2))-.017)}}));
+    s.cone('pelvis',[g*.08,-.03,-.32],[g*.17,-.07,-.62],.055,.03,{k:.03});s.cone('pelvis',[g*.17,-.07,-.62],[g*.19,-.05,-.95],.028,.016,{k:.02});for(let i=-1;i<=1;i++)s.horn('pelvis',[g*.19,-.05,-.95],[i*.4,-.1,-1],[0,-.6,0],.13,.013,[.2,.15,.1]);
+    s.sphere('head',[g*.064,.3,.93],.026,a=>Math.hypot(a[1],a[2])<.5?[.02,.01,.01]:[.85,.35,.08],{a:14,b:10})}
+  return pack(s,s.mesh(.03*LOD,(p,n,near)=>{const q=noise(p[0]*9,p[1]*9,p[2]*9);if(near.col=='crest')return[...mix3(hex(0xc8452a),hex(0xe8b04a),ss(.3,.6,p[1])),.3];if(near.col=='beak')return[...mix3(hex(0xc99a52),hex(0x3a2a20),ss(1.2,1.9,p[2])),.5];
+    if(near.col=='web'){const v=Math.abs(p[0]);let b=mix3(hex(0x8a5a44),hex(0x4a2f2a),ss(.4,3.2,v));b=mix3(b,hex(0x2a1c1c),.6*ss(.6,.95,Math.sin(v*17+p[2]*5)));return[...b.map(e=>e*(.8+.4*q)),.35]}
+    const b=mix3(hex(0xd6c4a4),hex(0x6a4c40),ss(.35,.7,.5+n[1]*.5));return[...b.map(e=>e*(.8+.4*q)),.2]},(i,p)=>i==1?.55:i==2&&p>.75?.7:1))}
 let LOD=1;const only=process.argv[2]?.split(',');
-const all={raptor,rival,compy,galli,dilo,rex,trike,merc,poacher},out={};
+const all={raptor,rival,compy,galli,dilo,rex,trike,merc,poacher,croc,ptera},out={};
 if(only){for(const n of only){const t=Date.now();LOD=1;const hi=all[n]();LOD=n=='compy'?1.5:2.1;const lo=all[n]();fs.writeFileSync(`${process.env.OUT}/${n}.json`,JSON.stringify([hi,lo]));console.log(n,Buffer.from(hi.m,'base64').length,'/',Buffer.from(lo.m,'base64').length,'verts',Date.now()-t,'ms')}}
 else{ // one process per creature, 4 at a time
   const{spawn}=await import('child_process'),os=await import('os'),path=await import('path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bake-')),me=new URL(import.meta.url).pathname,q=Object.keys(all);
